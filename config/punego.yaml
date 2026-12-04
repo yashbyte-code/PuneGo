@@ -1,0 +1,165 @@
+# PuneGo Configuration
+# All routing, fare, and scoring assumptions live here — never hardcode them in business logic.
+
+city:
+  name: "Pune"
+  country: "India"
+  timezone: "Asia/Kolkata"
+  # Bounding box for Pune Metropolitan Region (limits Nominatim/Photon geocoding)
+  bbox:
+    min_lat: 18.35
+    max_lat: 18.75
+    min_lon: 73.65
+    max_lon: 74.05
+
+walking:
+  # Default max distance for walk-only recommendation (meters)
+  walk_only_max_meters: 1000
+  # Max walking distance to/from a transit stop or station (meters)
+  max_access_walk_meters: 1200
+  # Average walking speed (km/h) used as fallback if OSRM is unavailable
+  fallback_speed_kmh: 4.5
+  # Road/path detour multiplier for straight-line fallback
+  fallback_detour_factor: 1.3
+
+transit:
+  # Max transfers allowed in a single combined journey
+  max_transfers: 2
+  # Minimum transfer buffer (minutes) between alighting and boarding
+  min_transfer_minutes: 5
+  # Search window after requested departure time (minutes)
+  departure_window_minutes: 45
+  # Default headway estimate (minutes) when frequency/timetable is sparse
+  default_bus_headway_minutes: 20
+
+# Official Pune Metro (Maha Metro: Purple & Aqua Lines) fare slabs (INR)
+# Source: Pune Metro official fare structure (Token/QR)
+metro_fares:
+  maha_metro:
+    currency: "INR"
+    smart_card_discount: 0.10
+    slabs:
+      - max_km: 2.0
+        fare: 10
+      - max_km: 4.0
+        fare: 20
+      - max_km: 12.0
+        fare: 30
+      - max_km: 18.0
+        fare: 40
+      - max_km: 999.0
+        fare: 50
+  # Puneri Metro (Line 3 / Pink Line PPP) fare slabs (INR)
+  puneri_metro_line3:
+    currency: "INR"
+    slabs:
+      - max_km: 2.0
+        fare: 12
+      - max_km: 4.0
+        fare: 25
+      - max_km: 8.0
+        fare: 37
+      - max_km: 12.0
+        fare: 43
+      - max_km: 18.0
+        fare: 49
+      - max_km: 999.0
+        fare: 62
+
+# Official PMPML stage/distance-based ordinary bus fare slabs (INR)
+pmpml_fares:
+  currency: "INR"
+  daily_pass_pmc_pcmc: 70
+  slabs:
+    - max_km: 5.0
+      fare: 10
+    - max_km: 10.0
+      fare: 20
+    - max_km: 15.0
+      fare: 30
+    - max_km: 20.0
+      fare: 40
+    - max_km: 25.0
+      fare: 50
+    - max_km: 30.0
+      fare: 60
+    - max_km: 999.0
+      fare: 70
+
+# Ride-hailing & Auto-rickshaw ESTIMATED rate cards (INR)
+# Note: Uber, Ola, and Rapido have NO public pricing APIs. All ride fares are labeled "estimated".
+ride_estimates:
+  # Pune RTA official meter rates (labeled estimated due to traffic/waiting variance)
+  auto_rta:
+    label: "Auto-Rickshaw (Meter)"
+    base_km: 1.5
+    base_fare: 30.0
+    per_km: 20.0
+    night_start_hour: 0
+    night_end_hour: 5
+    night_multiplier: 1.25
+    surge_peak_multiplier: 1.0
+  rapido_bike:
+    label: "Rapido Bike"
+    base_km: 1.5
+    base_fare: 20.0
+    per_km: 8.5
+    per_min: 1.0
+    min_fare: 25.0
+    surge_peak_multiplier: 1.25
+  uber_auto:
+    label: "Uber Auto"
+    base_km: 1.5
+    base_fare: 32.0
+    per_km: 19.0
+    per_min: 1.2
+    min_fare: 35.0
+    surge_peak_multiplier: 1.30
+  ola_auto:
+    label: "Ola Auto"
+    base_km: 1.5
+    base_fare: 32.0
+    per_km: 19.5
+    per_min: 1.2
+    min_fare: 35.0
+    surge_peak_multiplier: 1.30
+  uber_go:
+    label: "Uber Go (Mini)"
+    base_km: 2.0
+    base_fare: 55.0
+    per_km: 15.0
+    per_min: 1.8
+    min_fare: 65.0
+    surge_peak_multiplier: 1.35
+  ola_mini:
+    label: "Ola Mini"
+    base_km: 2.0
+    base_fare: 58.0
+    per_km: 15.5
+    per_min: 1.8
+    min_fare: 70.0
+    surge_peak_multiplier: 1.35
+  # Peak hours in Pune (morning & evening rush)
+  peak_hours:
+    - start: 8
+      end: 11
+    - start: 17
+      end: 21
+
+# Balanced recommendation weights (must sum to 1.0 or will be normalized)
+ranking:
+  balanced_weights:
+    cost: 0.35
+    time: 0.35
+    transfers: 0.15
+    walking_distance: 0.15
+
+# External APIs (free public endpoints, no secrets here)
+external_apis:
+  nominatim_url: "https://nominatim.openstreetmap.org/search"
+  nominatim_user_agent: "PuneGo/0.1 (unified-pune-commute-planner)"
+  nominatim_min_interval_sec: 1.1
+  photon_url: "https://photon.komoot.io/api"
+  osrm_base_url: "https://router.project-osrm.org"
+  overpass_url: "https://overpass-api.de/api/interpreter"
+  gemini_model: "gemini-2.5-flash"

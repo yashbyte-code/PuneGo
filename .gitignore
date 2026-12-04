@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Environment & Secrets
+.env
+*.local
+
+# Large raw/processed data or local DB
+*.db
+*.sqlite
+otp/graphs/
