@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from fastapi import FastAPI, HTTPException, Query
+from pathlib import Path
+from fastapi import APIRouter, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.config import get_gemini_api_key, get_router_backend, load_config
 from app.fares import estimate_ride_options
@@ -38,6 +40,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+api_router = APIRouter()
 
 
 def _get_network() -> TransitNetwork:
@@ -74,7 +78,7 @@ async def _resolve_endpoint(val: str, network: TransitNetwork) -> LatLng:
     return LatLng(lat=m0.lat, lon=m0.lon, name=m0.name)
 
 
-@app.get("/health")
+@api_router.get("/health")
 def health() -> dict:
     net = _get_network()
     return {
@@ -86,7 +90,7 @@ def health() -> dict:
     }
 
 
-@app.get("/config")
+@api_router.get("/config")
 def public_config() -> dict:
     """Expose non-secret routing/fare/weight assumptions to the UI."""
     cfg = load_config()
@@ -98,13 +102,13 @@ def public_config() -> dict:
     }
 
 
-@app.get("/geocode", response_model=list[GeocodeResult])
+@api_router.get("/geocode", response_model=list[GeocodeResult])
 async def geocode(q: str = Query(..., min_length=2)) -> list[GeocodeResult]:
     net = _get_network()
     return await geocode_pune(q, network=net, limit=6)
 
 
-@app.get("/plan", response_model=PlanResponse)
+@api_router.get("/plan", response_model=PlanResponse)
 async def plan(
     from_loc: str = Query(..., alias="from", description="Origin name or 'lat,lon'"),
     to_loc: str = Query(..., alias="to", description="Destination name or 'lat,lon'"),
@@ -182,12 +186,20 @@ async def plan(
     )
 
 
-@app.post("/parse-query", response_model=ParseQueryResponse)
+@api_router.post("/parse-query", response_model=ParseQueryResponse)
 async def parse_query(req: ParseQueryRequest) -> ParseQueryResponse:
     return await parse_natural_query(req.query)
 
 
-@app.post("/explain", response_model=ExplainResponse)
+@api_router.post("/explain", response_model=ExplainResponse)
 async def explain(req: ExplainRequest) -> ExplainResponse:
     text, ai_generated = await explain_journey(req.journey, req.preference)
     return ExplainResponse(explanation=text, ai_generated=ai_generated)
+
+
+app.include_router(api_router)
+app.include_router(api_router, prefix="/api")
+
+_FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if _FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=str(_FRONTEND_DIST), html=True), name="frontend")

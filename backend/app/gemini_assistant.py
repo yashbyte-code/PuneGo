@@ -14,29 +14,79 @@ from app.config import get_gemini_api_key, load_config
 from app.models import JourneyOption, ParseQueryResponse
 
 
+def _normalize_time_24h(hour_str: str, min_str: str | None, ampm: str | None) -> str | None:
+    try:
+        h = int(hour_str)
+        m = int(min_str) if min_str else 0
+    except ValueError:
+        return None
+    if ampm:
+        ap = ampm.lower()
+        if ap == "pm" and h < 12:
+            h += 12
+        elif ap == "am" and h == 12:
+            h = 0
+    if 0 <= h <= 23 and 0 <= m <= 59:
+        return f"{h:02d}:{m:02d}"
+    return None
+
+
+def _regex_parse_query(query: str) -> ParseQueryResponse:
+    """Deterministic parser for queries like 'cheapest way from Hinjewadi to Swargate at 9 pm'."""
+    ql = query.lower()
+    pref = None
+    if any(w in ql for w in ("cheap", "budget", "affordable", "lowest")):
+        pref = "cheapest"
+    elif any(w in ql for w in ("fast", "quick", "urgent", "earliest")):
+        pref = "fastest"
+    elif "balanc" in ql:
+        pref = "balanced"
+
+    cleaned = query.strip()
+    dep_time: str | None = None
+
+    # Extract time expression anywhere in the sentence
+    time_re = re.compile(
+        r"\b(?:at|by|around|@)?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b|\b(?:at|by|around|@)\s*(\d{1,2}):(\d{2})\b",
+        re.I,
+    )
+    tm = time_re.search(cleaned)
+    if tm:
+        if tm.group(1):
+            dep_time = _normalize_time_24h(tm.group(1), tm.group(2), tm.group(3))
+        else:
+            dep_time = _normalize_time_24h(tm.group(4), tm.group(5), None)
+        cleaned = (cleaned[: tm.start()] + " " + cleaned[tm.end() :]).strip()
+
+    # Strip leading intent words like "cheapest way", "find", "route", "go"
+    cleaned = re.sub(
+        r"^(?:(?:find|show|get|give|plan)\s+(?:me\s+)?|(?:the\s+)?(?:cheapest|fastest|balanced|best|quickest)\s+(?:way|route|option|bus|metro)?\s*)+",
+        "",
+        cleaned,
+        flags=re.I,
+    ).strip()
+
+    # Match "from X to Y" or "X to Y"
+    m = re.search(r"(?:^|\bfrom\s+)(.+?)\s+\bto\b\s+(.+?)(?:[,.!?]|$)", cleaned, re.I)
+    if m:
+        from_text = re.sub(r"^(?:from)\s+", "", m.group(1), flags=re.I).strip(" ,.-")
+        to_text = m.group(2).strip(" ,.-")
+        return ParseQueryResponse(
+            from_text=from_text or None,
+            to_text=to_text or None,
+            departure_time=dep_time,
+            preference=pref,
+            raw_query=query,
+        )
+
+    return ParseQueryResponse(departure_time=dep_time, preference=pref, raw_query=query)
+
+
 async def parse_natural_query(query: str) -> ParseQueryResponse:
     """Use Gemini (if configured) to extract from_text, to_text, departure_time, and preference."""
     api_key = get_gemini_api_key()
     if not api_key:
-        # Lightweight deterministic regex fallback when no API key is configured
-        m = re.search(r"from\s+(.+?)\s+to\s+(.+?)(?:\s+at\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?))?$", query, re.I)
-        pref = None
-        ql = query.lower()
-        if "cheap" in ql or "budget" in ql:
-            pref = "cheapest"
-        elif "fast" in ql or "quick" in ql:
-            pref = "fastest"
-        elif "balanc" in ql:
-            pref = "balanced"
-        if m:
-            return ParseQueryResponse(
-                from_text=m.group(1).strip(),
-                to_text=m.group(2).strip(),
-                departure_time=m.group(3).strip() if m.group(3) else None,
-                preference=pref,
-                raw_query=query,
-            )
-        return ParseQueryResponse(raw_query=query, preference=pref)
+        return _regex_parse_query(query)
 
     model = load_config()["external_apis"]["gemini_model"]
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"

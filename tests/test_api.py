@@ -41,3 +41,20 @@ def test_plan_walk_only():
     assert data["walk_only_recommended"] is True
     assert data["cheapest"] is not None
     assert data["cheapest"]["total_fare_inr"] == 0.0
+
+
+def test_parse_query_fallback():
+    resp = client.post("/parse-query", json={"query": "cheapest way from Hinjewadi to Swargate at 9 pm"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["from_text"] == "Hinjewadi"
+    assert data["to_text"] == "Swargate"
+    assert data["departure_time"] == "21:00"
+    assert data["preference"] == "cheapest"
+
+    resp2 = client.post("/parse-query", json={"query": "Vanaz to Ramwadi at 08:30"})
+    assert resp2.status_code == 200
+    d2 = resp2.json()
+    assert d2["from_text"] == "Vanaz"
+    assert d2["to_text"] == "Ramwadi"
+    assert d2["departure_time"] == "08:30"

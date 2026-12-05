@@ -103,30 +103,8 @@ export default function App() {
     )
   }
 
-  const handleSmartParse = async (e) => {
-    e.preventDefault()
-    if (!smartQuery.trim()) return
-    try {
-      const res = await fetch(`${API_BASE}/parse-query`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: smartQuery }),
-      })
-      if (res.ok) {
-        const data = await res.json()
-        if (data.from_text) setFromLoc(data.from_text)
-        if (data.to_text) setToLoc(data.to_text)
-        if (data.departure_time) setDepTime(data.departure_time)
-        if (data.preference) setSelectedKey(data.preference)
-      }
-    } catch {
-      // Non-fatal: user can always use regular inputs
-    }
-  }
-
-  const handleSearch = async (e) => {
-    if (e) e.preventDefault()
-    if (!fromLoc.trim() || !toLoc.trim()) {
+  const runPlanSearch = async (fromVal, toVal, timeVal, prefKey) => {
+    if (!fromVal.trim() || !toVal.trim()) {
       setError('Please enter both From and To locations.')
       return
     }
@@ -135,9 +113,9 @@ export default function App() {
     setExplanations({})
     try {
       const params = new URLSearchParams({
-        from: fromLoc,
-        to: toLoc,
-        time: depTime,
+        from: fromVal,
+        to: toVal,
+        time: timeVal,
         max_walk_m: String(maxWalkM),
         w_cost: String(weights.cost),
         w_time: String(weights.time),
@@ -150,12 +128,53 @@ export default function App() {
         throw new Error(data.detail || 'Could not plan journey')
       }
       setPlan(data)
-      setSelectedKey(data.balanced ? 'balanced' : data.fastest ? 'fastest' : 'cheapest')
+      if (prefKey && data[prefKey]) {
+        setSelectedKey(prefKey)
+      } else {
+        setSelectedKey(data.balanced ? 'balanced' : data.fastest ? 'fastest' : 'cheapest')
+      }
     } catch (err) {
       setError(err.message || 'Failed to reach PuneGo backend.')
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleSmartParse = async (e) => {
+    e.preventDefault()
+    if (!smartQuery.trim()) return
+    setError('')
+    try {
+      const res = await fetch(`${API_BASE}/parse-query`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: smartQuery }),
+      })
+      if (!res.ok) {
+        throw new Error('Could not parse query.')
+      }
+      const data = await res.json()
+      const nextFrom = data.from_text || fromLoc
+      const nextTo = data.to_text || toLoc
+      const nextTime = data.departure_time || depTime
+      if (data.from_text) setFromLoc(data.from_text)
+      if (data.to_text) setToLoc(data.to_text)
+      if (data.departure_time) setDepTime(data.departure_time)
+      if (data.preference) setSelectedKey(data.preference)
+
+      if (!data.from_text || !data.to_text) {
+        setError('Could not detect both origin and destination. Try: "from Swargate to Hinjewadi at 9 pm"')
+        return
+      }
+      await runPlanSearch(nextFrom, nextTo, nextTime, data.preference)
+    } catch (err) {
+      setError(err.message || 'Failed to parse smart query.')
+    }
+  }
+
+  const handleSearch = async (e) => {
+    if (e) e.preventDefault()
+    await runPlanSearch(fromLoc, toLoc, depTime, null)
   }
 
   const handleExplain = async (journey, key) => {
